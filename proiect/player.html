@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="ro">
+<head>
+<meta charset="UTF-8">
+<title>MP3 Player Arduino</title>
+<style>
+  body { font-family: Arial, sans-serif; background: #1e1e2e; color: white;
+         max-width: 500px; margin: 30px auto; padding: 0 15px; text-align: center; }
+  h1 { color: #ff5c5c; }
+  button { font-size: 18px; padding: 12px 18px; margin: 5px; border: none;
+           border-radius: 10px; cursor: pointer; background: #3a3a5a; color: white; }
+  button:hover { background: #55557a; }
+  #conecteaza { background: #2e8b57; width: 100%; }
+  #acum { font-size: 20px; margin: 20px 0; min-height: 26px; }
+  .melodie { display: block; width: 100%; text-align: left; }
+  .melodie.activa { background: #ff5c5c; }
+  #mesaj { color: #aaa; font-size: 14px; margin-top: 20px; }
+</style>
+</head>
+<body>
+
+<h1>🎵 MP3 Player Arduino</h1>
+
+<button id="conecteaza" onclick="conecteaza()">🔌 Conectează Arduino</button>
+
+<div id="acum">Neconectat</div>
+
+<div>
+  <button onclick="trimite('INAPOI')">⏮ Înapoi</button>
+  <button onclick="trimite('PAUZA')">⏯ Pauză</button>
+  <button onclick="trimite('INAINTE')">⏭ Înainte</button>
+</div>
+
+<h3>Melodiile mele</h3>
+<div id="lista"></div>
+<button onclick="trimite('LISTA')">🔄 Reîncarcă lista</button>
+
+<div id="mesaj"></div>
+
+<script>
+  let port;            // legatura cu Arduino (cablul USB)
+  let scriitor;        // cu el trimitem comenzi
+  let melodii = [];    // lista de melodii
+  let listaNoua = [];  // aici adunam melodiile cand vin de la Arduino
+
+  // 1. Ne conectam la Arduino prin cablul USB
+  async function conecteaza() {
+    port = await navigator.serial.requestPort();
+    await port.open({ baudRate: 9600 });
+    scriitor = port.writable.getWriter();
+    document.getElementById("acum").innerText = "Conectat! Aștept melodiile...";
+    citesteMesaje();
+    setTimeout(() => trimite("LISTA"), 3000);  // Arduino reporneste cand ne conectam
+  }
+
+  // 2. Trimitem o comanda catre Arduino (ex: "PAUZA")
+  async function trimite(comanda) {
+    if (!scriitor) { alert("Apasă întâi pe Conectează Arduino!"); return; }
+    await scriitor.write(new TextEncoder().encode(comanda + "\n"));
+  }
+
+  // 3. Citim tot ce ne trimite Arduino, linie cu linie
+  async function citesteMesaje() {
+    const cititor = port.readable.pipeThrough(new TextDecoderStream()).getReader();
+    let rest = "";
+    while (true) {
+      const { value, done } = await cititor.read();
+      if (done) break;
+      rest += value;
+      let linii = rest.split("\n");
+      rest = linii.pop();                 // ultima bucata poate fi incompleta
+      for (let linie of linii) primeste(linie.trim());
+    }
+  }
+
+  // 4. Ce facem cu fiecare mesaj de la Arduino
+  function primeste(mesaj) {
+    if (mesaj.startsWith("MELODIE:")) {
+      listaNoua.push(mesaj.substring(8));           // adaugam melodia in lista
+    }
+    else if (mesaj == "GATA") {
+      melodii = listaNoua;                          // lista e completa
+      listaNoua = [];
+      deseneazaLista();
+    }
+    else if (mesaj.startsWith("CANTA:")) {
+      let numar = parseInt(mesaj.substring(6));
+      document.getElementById("acum").innerText = "▶ " + numeFrumos(melodii[numar]);
+      deseneazaLista(numar);
+    }
+    else if (mesaj == "PAUZA") {
+      document.getElementById("acum").innerText = "⏸ Pauză";
+    }
+    else if (mesaj == "PORNIT") {
+      document.getElementById("acum").innerText = "▶ Cântă din nou";
+    }
+    else if (mesaj.startsWith("COD:")) {
+      document.getElementById("mesaj").innerText = "Tasta telecomandă: " + mesaj.substring(4);
+    }
+    else if (mesaj.startsWith("EROARE")) {
+      document.getElementById("acum").innerText = "❌ " + mesaj;
+    }
+  }
+
+  // 5. Desenam lista de melodii (fiecare melodie e un buton)
+  function deseneazaLista(activa) {
+    let html = "";
+    for (let i = 0; i < melodii.length; i++) {
+      let clasa = (i == activa) ? "melodie activa" : "melodie";
+      html += `<button class="${clasa}" onclick="trimite('CANTA:${i}')">🎶 ${numeFrumos(melodii[i])}</button>`;
+    }
+    document.getElementById("lista").innerHTML = html;
+  }
+
+  // "MELODIE1.MP3" -> "melodie1"
+  function numeFrumos(nume) {
+    if (!nume) return "";
+    return nume.replace(".MP3", "").toLowerCase();
+  }
+</script>
+
+</body>
+</html>
