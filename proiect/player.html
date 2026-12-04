@@ -2,55 +2,172 @@
 <html lang="ro">
 <head>
 <meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
 <title>MP3 Player Arduino</title>
 <style>
-  body { font-family: Arial, sans-serif; background: #1e1e2e; color: white;
-         max-width: 500px; margin: 30px auto; padding: 0 15px; text-align: center; }
-  h1 { color: #ff5c5c; }
-  button { font-size: 18px; padding: 12px 18px; margin: 5px; border: none;
-           border-radius: 10px; cursor: pointer; background: #3a3a5a; color: white; }
-  button:hover { background: #55557a; }
-  #conecteaza { background: #2e8b57; width: 100%; }
-  #acum { font-size: 20px; margin: 20px 0; min-height: 26px; }
-  .melodie { display: block; width: 100%; text-align: left; }
-  .melodie.activa { background: #ff5c5c; }
-  #mesaj { color: #aaa; font-size: 14px; margin-top: 20px; }
+  * { box-sizing: border-box; }
+  body { font-family: -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+         background: #fff; color: #111; margin: 0; }
+  .player { max-width: 620px; margin: 28px auto; padding: 0 16px; }
+  button { font: inherit; color: inherit; background: none; border: none; cursor: pointer; padding: 0; }
+
+  /* ---- Partea de sus: coperta + titlu + bara + butoane ---- */
+  .sus { display: flex; gap: 20px; }
+  #coperta-mare { width: 170px; height: 170px; border-radius: 6px; object-fit: cover;
+                  flex-shrink: 0; background: #e6e6e6; }
+  .info { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+  #titlu  { font-size: 16px; font-weight: 700; margin-top: 2px;
+            white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #artist { font-size: 14px; color: #555; margin-top: 4px; }
+  .timp { display: flex; justify-content: space-between; font-size: 11px; color: #444;
+          margin-top: auto; font-variant-numeric: tabular-nums; }
+  .bara { height: 4px; background: #ddd; border-radius: 2px; margin-top: 5px; overflow: hidden; }
+  #umplere { height: 100%; width: 0; background: #888; transition: width .3s linear; }
+
+  .butoane { display: flex; align-items: center; gap: 22px; margin-top: 26px; margin-bottom: 10px; }
+  .butoane svg { display: block; fill: #111; }
+  .butoane button:hover svg { fill: #555; }
+  .spatiu { flex: 1; }
+  .volum { display: flex; align-items: center; gap: 8px; }
+  #slider-volum { width: 90px; accent-color: #888; }
+  body.deconectat .butoane button { opacity: .3; }
+
+  /* ---- Butonul gri (Conecteaza / Reincarca lista) ---- */
+  #conecteaza { display: inline-flex; align-items: center; gap: 10px; margin-top: 12px;
+                background: #e9e9e9; border-radius: 6px; padding: 9px 12px;
+                font-size: 15px; font-weight: 700; }
+  #conecteaza:hover { background: #dedede; }
+  #conecteaza svg { stroke: #e8735a; fill: none; stroke-width: 1.6; }
+
+  /* ---- Lista de melodii ---- */
+  #lista { margin-top: 8px; max-height: 420px; overflow-y: auto; padding-right: 8px; }
+  #lista.ascunsa { display: none; }
+  #lista::-webkit-scrollbar { width: 6px; }
+  #lista::-webkit-scrollbar-thumb { background: #ccc; border-radius: 3px; }
+  .rand { display: flex; align-items: center; gap: 13px; width: 100%; text-align: left;
+          padding: 6px; border-radius: 6px; margin-bottom: 4px; }
+  .rand:hover { background: #f7f7f7; }
+  .rand.activ { background: #f2f2f2; }
+  .mica { position: relative; width: 48px; height: 48px; flex-shrink: 0; }
+  .mica img { width: 100%; height: 100%; border-radius: 4px; object-fit: cover; display: block;
+              background: #e6e6e6; }
+  .mica svg { position: absolute; inset: 0; margin: auto; fill: #fff; display: none;
+              filter: drop-shadow(0 0 3px rgba(0,0,0,.6)); }
+  .rand.activ .mica svg { display: block; }
+  .text { flex: 1; min-width: 0; }
+  .text b { display: block; font-size: 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .text span { display: block; font-size: 14px; color: #555; margin-top: 2px; }
+  .durata { font-size: 14px; color: #444; padding-right: 6px; font-variant-numeric: tabular-nums; }
+  .gol { color: #888; font-size: 14px; padding: 20px 6px; }
+
+  #mesaj { color: #999; font-size: 12px; margin-top: 14px; min-height: 16px; }
+
+  /* Pe telefon: coperta deasupra */
+  @media (max-width: 480px) {
+    .sus { flex-direction: column; }
+    #coperta-mare { width: 100%; height: auto; aspect-ratio: 1; }
+  }
 </style>
 </head>
-<body>
+<body class="deconectat">
 
-<h1>🎵 MP3 Player Arduino</h1>
+<div class="player">
 
-<button id="conecteaza" onclick="conecteaza()">🔌 Conectează Arduino</button>
+  <div class="sus">
+    <img id="coperta-mare" alt="">
+    <div class="info">
+      <div id="titlu">Neconectat</div>
+      <div id="artist">Apasă pe „Conectează Arduino”</div>
 
-<div id="acum">Neconectat</div>
+      <div class="timp"><span id="trecut">0:00</span><span id="total">--:--</span></div>
+      <div class="bara"><div id="umplere"></div></div>
 
-<div>
-  <button onclick="trimite('INAPOI')">⏮ Înapoi</button>
-  <button onclick="trimite('PAUZA')">⏯ Pauză</button>
-  <button onclick="trimite('INAINTE')">⏭ Înainte</button>
+      <div class="butoane">
+        <button onclick="trimite('INAPOI')" title="Înapoi">
+          <svg width="26" height="26" viewBox="0 0 24 24"><path d="M11 6v12L2.5 12zM21.5 6v12L13 12z"/></svg>
+        </button>
+        <button onclick="trimite('PAUZA')" title="Pauză / Pornește">
+          <svg id="icon-play" width="34" height="34" viewBox="0 0 24 24"><path d="M7 4.5v15L19.5 12z"/></svg>
+        </button>
+        <button onclick="trimite('INAINTE')" title="Înainte">
+          <svg width="26" height="26" viewBox="0 0 24 24"><path d="M13 6v12l8.5-6zM2.5 6v12L11 12z"/></svg>
+        </button>
+
+        <div class="spatiu"></div>
+
+        <div class="volum">
+          <input type="range" id="slider-volum" min="0" max="100" value="80" hidden
+                 onchange="schimbaVolum(this.value)">
+          <button onclick="arataVolum()" title="Volum">
+            <svg width="24" height="24" viewBox="0 0 24 24"><path d="M3 9h4l5-4.5v15L7 15H3z"/><path d="M15.5 8.5a5 5 0 0 1 0 7" fill="none" stroke="#111" stroke-width="2" stroke-linecap="round"/></svg>
+          </button>
+        </div>
+        <button onclick="arataLista()" title="Arată / ascunde lista">
+          <svg width="24" height="24" viewBox="0 0 24 24"><circle cx="4" cy="6" r="1.3"/><circle cx="4" cy="12" r="1.3"/><circle cx="4" cy="18" r="1.3"/><path d="M8 5.2h13v1.6H8zM8 11.2h13v1.6H8zM8 17.2h13v1.6H8z"/></svg>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <button id="conecteaza" onclick="conecteaza()">
+    <span id="conecteaza-text">Conectează Arduino</span>
+    <svg width="26" height="26" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M9.5 7v3.5M14.5 7v3.5M8 10.5h8v2a4 4 0 0 1-8 0zM12 16.5V19"/></svg>
+  </button>
+
+  <div id="lista"><div class="gol">Lista apare după ce te conectezi la Arduino.</div></div>
+
+  <div id="mesaj"></div>
 </div>
 
-<h3>Melodiile mele</h3>
-<div id="lista"></div>
-<button onclick="trimite('LISTA')">🔄 Reîncarcă lista</button>
-
-<div id="mesaj"></div>
-
 <script>
-  let port;            // legatura cu Arduino (cablul USB)
-  let scriitor;        // cu el trimitem comenzi
-  let melodii = [];    // lista de melodii
-  let listaNoua = [];  // aici adunam melodiile cand vin de la Arduino
+  // ==================================================
+  //   INFORMATII DESPRE MELODII (optional)
+  // ==================================================
+  // Cheia = numele fisierului de pe card, FARA ".mp3", cu litere mici.
+  // Durata o scrii tu (Arduino nu stie cat dureaza o melodie).
+  // Daca o melodie nu e aici, se afiseaza doar numele fisierului.
+  const INFO = {
+    "melodie1": { titlu: "Easy Lemon", artist: "Kevin MacLeod", durata: "2:06" },
+    "rock":     { titlu: "Carefree",   artist: "Kevin MacLeod", durata: "3:25" },
+  };
+
+  // COPERTI: pune pozele in folderul "coperti", langa acest fisier,
+  // cu acelasi nume ca melodia:  rock.mp3  ->  coperti/rock.jpg  (sau .png)
+  // Pentru melodiile fara poza se foloseste coperti/implicit.jpg (daca exista).
+
+
+  let port;              // legatura cu Arduino (cablul USB)
+  let scriitor;          // cu el trimitem comenzi
+  let melodii = [];      // lista de melodii (numele fisierelor)
+  let listaNoua = [];    // aici adunam melodiile cand vin de la Arduino
+  let curenta = -1;      // ce melodie canta acum
+  let canta = false;     // canta sau e pe pauza?
+  let secunde = 0;       // de cat timp canta melodia curenta
+
+  // Poza gri cu o nota muzicala, cand nu exista nicio coperta
+  const COPERTA_GOALA = "data:image/svg+xml," + encodeURIComponent(
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><rect width="100" height="100" fill="#e6e6e6"/>' +
+    '<path d="M44 28v34a10 10 0 1 0 6 9V42h18V28z" fill="#b8b8b8"/></svg>');
+
+  function $(id) { return document.getElementById(id); }
+
 
   // 1. Ne conectam la Arduino prin cablul USB
   async function conecteaza() {
-    port = await navigator.serial.requestPort();
+    if (scriitor) { trimite("LISTA"); return; }     // deja conectat -> doar reincarcam lista
+    if (!("serial" in navigator)) { alert("Deschide pagina în Chrome sau Edge!"); return; }
+
+    try { port = await navigator.serial.requestPort(); }
+    catch (e) { return; }                           // a apasat Cancel
+
     await port.open({ baudRate: 9600 });
     scriitor = port.writable.getWriter();
-    document.getElementById("acum").innerText = "Conectat! Aștept melodiile...";
+    document.body.classList.remove("deconectat");
+    $("conecteaza-text").innerText = "Reîncarcă lista";
+    $("titlu").innerText = "Conectat!";
+    $("artist").innerText = "Aștept melodiile...";
     citesteMesaje();
-    setTimeout(() => trimite("LISTA"), 3000);  // Arduino reporneste cand ne conectam
+    setTimeout(() => trimite("LISTA"), 3000);       // Arduino reporneste cand ne conectam
   }
 
   // 2. Trimitem o comanda catre Arduino (ex: "PAUZA")
@@ -82,41 +199,148 @@
       melodii = listaNoua;                          // lista e completa
       listaNoua = [];
       deseneazaLista();
+      arataMelodia();
     }
     else if (mesaj.startsWith("CANTA:")) {
-      let numar = parseInt(mesaj.substring(6));
-      document.getElementById("acum").innerText = "▶ " + numeFrumos(melodii[numar]);
-      deseneazaLista(numar);
+      curenta = parseInt(mesaj.substring(6));
+      canta = true;
+      secunde = 0;
+      arataMelodia();
+      deseneazaLista();
     }
     else if (mesaj == "PAUZA") {
-      document.getElementById("acum").innerText = "⏸ Pauză";
+      canta = false;
+      arataButonPlay();
     }
     else if (mesaj == "PORNIT") {
-      document.getElementById("acum").innerText = "▶ Cântă din nou";
+      canta = true;
+      arataButonPlay();
     }
     else if (mesaj.startsWith("COD:")) {
-      document.getElementById("mesaj").innerText = "Tasta telecomandă: " + mesaj.substring(4);
+      $("mesaj").innerText = "Tasta telecomandă: " + mesaj.substring(4);
     }
     else if (mesaj.startsWith("EROARE")) {
-      document.getElementById("acum").innerText = "❌ " + mesaj;
+      $("titlu").innerText = "❌ Eroare";
+      $("artist").innerText = mesaj;
     }
   }
 
-  // 5. Desenam lista de melodii (fiecare melodie e un buton)
-  function deseneazaLista(activa) {
+
+  // ==================================================
+  //   DESENAREA PAGINII
+  // ==================================================
+
+  // "ROCK.MP3" -> titlu, artist, durata, cheie ("rock")
+  function infoPentru(nume) {
+    const cheie = nume.toLowerCase().replace(".mp3", "");
+    const i = INFO[cheie] || {};
+    return {
+      cheie:  cheie,
+      titlu:  i.titlu  || cheie,
+      artist: i.artist || "Artist necunoscut",
+      durata: i.durata || ""
+    };
+  }
+
+  // Pune coperta unei melodii intr-o poza; daca nu exista, incearca urmatoarea varianta
+  function puneCoperta(img, cheie) {
+    const variante = ["coperti/" + cheie + ".jpg", "coperti/" + cheie + ".png",
+                      "coperti/implicit.jpg", COPERTA_GOALA];
+    let i = 0;
+    img.onerror = () => { i++; if (i < variante.length) img.src = variante[i]; };
+    img.src = variante[0];
+  }
+
+  // Sus: coperta mare, titlul, artistul
+  function arataMelodia() {
+    const nume = melodii[curenta];
+    if (!nume) return;                    // inca nu avem lista
+    const info = infoPentru(nume);
+    $("titlu").innerText = info.titlu;
+    $("artist").innerText = info.artist;
+    puneCoperta($("coperta-mare"), info.cheie);
+    arataButonPlay();
+    arataTimpul();
+  }
+
+  // Butonul mare: triunghi (play) sau doua bare (pauza)
+  function arataButonPlay() {
+    $("icon-play").innerHTML = canta
+      ? '<path d="M6 4.5h4v15H6zM14 4.5h4v15h-4z"/>'
+      : '<path d="M7 4.5v15L19.5 12z"/>';
+  }
+
+  // Lista de melodii (fiecare rand e un buton)
+  function deseneazaLista() {
+    if (melodii.length == 0) {
+      $("lista").innerHTML = '<div class="gol">Nu am găsit melodii pe card.</div>';
+      return;
+    }
     let html = "";
     for (let i = 0; i < melodii.length; i++) {
-      let clasa = (i == activa) ? "melodie activa" : "melodie";
-      html += `<button class="${clasa}" onclick="trimite('CANTA:${i}')">🎶 ${numeFrumos(melodii[i])}</button>`;
+      const info = infoPentru(melodii[i]);
+      html += `
+        <button class="rand ${i == curenta ? "activ" : ""}" onclick="trimite('CANTA:${i}')">
+          <div class="mica">
+            <img data-cheie="${info.cheie}" alt="">
+            <svg width="22" height="22" viewBox="0 0 24 24"><path d="M7 4.5v15L19.5 12z"/></svg>
+          </div>
+          <div class="text"><b>${info.titlu}</b><span>${info.artist}</span></div>
+          <div class="durata">${info.durata}</div>
+        </button>`;
     }
-    document.getElementById("lista").innerHTML = html;
+    $("lista").innerHTML = html;
+    for (let img of $("lista").querySelectorAll("img")) puneCoperta(img, img.dataset.cheie);
   }
 
-  // "MELODIE1.MP3" -> "melodie1"
-  function numeFrumos(nume) {
-    if (!nume) return "";
-    return nume.replace(".MP3", "").toLowerCase();
+
+  // ==================================================
+  //   BARA DE TIMP
+  // ==================================================
+  // Arduino nu ne spune unde a ajuns melodia, asa ca numaram noi secundele.
+
+  function inSecunde(text) {              // "3:25" -> 205
+    if (!text) return 0;
+    const [m, s] = text.split(":");
+    return parseInt(m) * 60 + parseInt(s);
   }
+
+  function formateaza(s) {                // 205 -> "3:25"
+    return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0");
+  }
+
+  function arataTimpul() {
+    const nume = melodii[curenta];
+    const total = nume ? inSecunde(infoPentru(nume).durata) : 0;
+    const acum = total ? Math.min(secunde, total) : secunde;
+    $("trecut").innerText = formateaza(acum);
+    $("total").innerText = total ? formateaza(total) : "--:--";
+    $("umplere").style.width = total ? (acum / total * 100) + "%" : "0%";
+  }
+
+  setInterval(() => {
+    if (canta) { secunde++; arataTimpul(); }
+  }, 1000);
+
+
+  // ==================================================
+  //   VOLUM SI LISTA
+  // ==================================================
+
+  function arataVolum() {
+    $("slider-volum").hidden = !$("slider-volum").hidden;
+  }
+
+  // Slider: 100 = cel mai tare. La Arduino e invers: 0 = cel mai tare.
+  function schimbaVolum(valoare) {
+    trimite("VOLUM:" + (100 - valoare));
+  }
+
+  function arataLista() {
+    $("lista").classList.toggle("ascunsa");
+  }
+
+  puneCoperta($("coperta-mare"), "implicit");
 </script>
 
 </body>

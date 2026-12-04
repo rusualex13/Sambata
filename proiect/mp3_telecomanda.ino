@@ -174,6 +174,10 @@ void loop() {
       int numar = comanda.substring(6).toInt();   // ex: "CANTA:3" -> 3
       canta(numar);
     }
+    if (comanda.startsWith("VOLUM:")) {
+      int volum = comanda.substring(6).toInt();   // ex: "VOLUM:20" -> 20 (0 = cel mai tare)
+      player.setVolume(volum, volum);
+    }
   }
 
   // ---- 3. S-a terminat melodia? Trecem la urmatoarea ----
