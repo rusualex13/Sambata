@@ -18,7 +18,6 @@
 #include <SPI.h>
 #include <SD.h>
 #include <Adafruit_VS1053.h>
-#include <IRremote.hpp>
 
 // ---- Pinii shield-ului MP3 (sunt scrisi pe placa rosie) ----
 #define PIN_RESET  8   // X_RESET
@@ -27,24 +26,33 @@
 #define PIN_DREQ   2   // DREQ
 #define PIN_CARD   9   // CS (cardul SD)
 
-// ---- Pinul senzorului de telecomanda ----
-#define PIN_IR     3
+// ---- Senzorul de telecomanda (pe pinul 3) ----
+// Folosim varianta "mica" (Tiny) a bibliotecii IRremote: ocupa foarte putina memorie
+#define IR_RECEIVE_PIN  3
+#define USE_ATTACH_INTERRUPT
+#define NO_LED_FEEDBACK_CODE
+#include <TinyIRReceiver.hpp>
 
 // ---- Codurile tastelor de pe telecomanda ----
 // Fiecare telecomanda are alte coduri!
 // Apasa o tasta si uita-te in browser (sau in Serial Monitor) la "COD:".
 // Apoi scrie aici codul pe care l-ai vazut.
-#define TASTA_1  0x0C   // tasta 1 = melodia urmatoare
-#define TASTA_2  0x18   // tasta 2 = pauza / porneste
-#define TASTA_3  0x5E   // tasta 3 = melodia de dinainte
+// Telecomanda: Epson Projector (sagetile + butonul din mijloc)
+#define TASTA_MIJLOC   0x85   // butonul rotund din mijloc = pauza / porneste
+#define TASTA_DREAPTA  0xB1   // sageata dreapta = melodia urmatoare
+#define TASTA_STANGA   0xB3   // sageata stanga  = melodia de dinainte
+#define TASTA_SUS      0xB0   // sageata sus     = volum mai tare
+#define TASTA_JOS      0xB2   // sageata jos     = volum mai incet
 
 // Playerul MP3
 Adafruit_VS1053_FilePlayer player(PIN_RESET, PIN_CS, PIN_DCS, PIN_DREQ, PIN_CARD);
 
-// Lista cu melodii: maxim 20 de melodii, fiecare nume are maxim 12 caractere
-char melodii[20][13];
+// Lista cu melodii: maxim 16 melodii, fiecare nume are maxim 12 caractere
+char melodii[16][13];
 int numarMelodii = 0;     // cate melodii am gasit pe card
 int melodiaCurenta = 0;   // ce melodie canta acum
+int volum = 20;           // volumul: 0 = cel mai tare, 100 = foarte incet
+unsigned long ultimulSemnal = 0;   // cand am primit ultimul semnal de la telecomanda
 
 
 // --------------------------------------------------
@@ -56,17 +64,24 @@ void citesteMelodiile() {
     File fisier = folder.openNextFile();
     if (!fisier) break;                    // nu mai sunt fisiere -> ne oprim
 
-    String nume = fisier.name();
-    nume.toUpperCase();
+    const char* nume = fisier.name();      // ex: "BRENDA.MP3"
+    int lungime = strlen(nume);
+
+    // se termina in ".MP3"? (strcasecmp compara fara sa conteze literele mari/mici)
+    bool esteMP3 = lungime > 4 && strcasecmp(nume + lungime - 4, ".MP3") == 0;
 
     // pastram doar fisierele .MP3 (cele care incep cu _ sunt fisiere ascunse)
-    if (nume.endsWith(".MP3") && nume[0] != '_' && numarMelodii < 20) {
-      nume.toCharArray(melodii[numarMelodii], 13);
+    if (esteMP3 && nume[0] != '_' && numarMelodii < 16) {
+      strncpy(melodii[numarMelodii], nume, 12);   // copiem numele in lista
+      melodii[numarMelodii][12] = 0;
       numarMelodii++;
     }
     fisier.close();
   }
   folder.close();
+
+  Serial.print(F("Am gasit melodii: "));
+  Serial.println(numarMelodii);
 }
 
 
@@ -75,10 +90,10 @@ void citesteMelodiile() {
 // --------------------------------------------------
 void trimiteLista() {
   for (int i = 0; i < numarMelodii; i++) {
-    Serial.print("MELODIE:");
+    Serial.print(F("MELODIE:"));
     Serial.println(melodii[i]);
   }
-  Serial.println("GATA");
+  Serial.println(F("GATA"));
 }
 
 
@@ -95,8 +110,21 @@ void canta(int numar) {
   player.stopPlaying();                          // oprim ce canta
   player.startPlayingFile(melodii[numar]);       // pornim melodia noua
 
-  Serial.print("CANTA:");                        // anuntam browserul
+  Serial.print(F("CANTA:"));                        // anuntam browserul
   Serial.println(numar);
+}
+
+
+// --------------------------------------------------
+// Schimba volumul (atentie: numar MIC = sunet TARE)
+// --------------------------------------------------
+void schimbaVolum(int nou) {
+  if (nou < 0) nou = 0;           // nu putem mai tare de 0
+  if (nou > 100) nou = 100;       // nici mai incet de 100
+  volum = nou;
+  player.setVolume(volum, volum);
+  Serial.print(F("VOLUM:"));
+  Serial.println(volum);
 }
 
 
@@ -106,11 +134,21 @@ void canta(int numar) {
 void pauza() {
   if (player.paused()) {
     player.pausePlaying(false);   // era pe pauza -> porneste
-    Serial.println("PORNIT");
+    Serial.println(F("PORNIT"));
   } else {
     player.pausePlaying(true);    // canta -> pune pauza
-    Serial.println("PAUZA");
+    Serial.println(F("PAUZA"));
   }
+}
+
+
+// --------------------------------------------------
+// Cata memorie RAM a mai ramas libera (doar pentru verificare)
+// --------------------------------------------------
+int memorieLibera() {
+  extern int __heap_start, *__brkval;
+  int v;
+  return (int)&v - (__brkval == 0 ? (int)&__heap_start : (int)__brkval);
 }
 
 
@@ -119,20 +157,30 @@ void pauza() {
 // ==================================================
 void setup() {
   Serial.begin(9600);
+  Serial.println(F("Pornesc..."));
 
   if (!player.begin()) {
-    Serial.println("EROARE: nu gasesc shield-ul MP3");
+    Serial.println(F("EROARE: nu gasesc shield-ul MP3"));
     while (true);                 // ne oprim aici
   }
+  Serial.println(F("Shield MP3 OK"));
+
   if (!SD.begin(PIN_CARD)) {
-    Serial.println("EROARE: nu gasesc cardul SD");
+    Serial.println(F("EROARE: nu gasesc cardul SD"));
     while (true);
   }
+  Serial.println(F("Card SD OK"));
 
-  player.setVolume(20, 20);       // volum: 0 = cel mai tare, 100 = foarte incet
+  // ---- verificari (le poti sterge cand merge tot) ----
+  Serial.print(F("Memorie libera: "));
+  Serial.println(memorieLibera());
+  Serial.print(F("BRENDA.MP3 exista pe card: "));
+  Serial.println(SD.exists("BRENDA.MP3") ? F("DA") : F("NU"));
+
+  player.setVolume(volum, volum); // volum: 0 = cel mai tare, 100 = foarte incet
   player.useInterrupt(VS1053_FILEPLAYER_PIN_INT);   // muzica merge "singura"
 
-  IrReceiver.begin(PIN_IR, DISABLE_LED_FEEDBACK);   // pornim senzorul IR
+  initPCIInterruptForTinyIRReceiver();   // pornim senzorul IR
 
   citesteMelodiile();
   trimiteLista();
@@ -146,19 +194,24 @@ void setup() {
 void loop() {
 
   // ---- 1. A apasat cineva o tasta pe telecomanda? ----
-  if (IrReceiver.decode()) {
-    int cod = IrReceiver.decodedIRData.command;
-    bool tinutApasat = IrReceiver.decodedIRData.flags & IRDATA_FLAGS_IS_REPEAT;
+  if (decodeTinyIRReceiver()) {
+    int cod = TinyIRReceiverData.Command;
 
-    if (!tinutApasat) {                     // ignoram tasta tinuta apasata
-      Serial.print("COD:0x");
+    // O singura apasare trimite semnalul de mai multe ori, foarte repede.
+    // Il luam in seama doar daca a trecut o pauza de 300 ms de la semnalul de dinainte.
+    bool apasareNoua = (millis() - ultimulSemnal > 150);
+    ultimulSemnal = millis();
+
+    if (apasareNoua) {
+      Serial.print(F("COD:0x"));
       Serial.println(cod, HEX);             // afisam codul tastei
 
-      if (cod == TASTA_1) canta(melodiaCurenta + 1);   // urmatoarea
-      if (cod == TASTA_2) pauza();                     // pauza
-      if (cod == TASTA_3) canta(melodiaCurenta - 1);   // dinainte
+      if (cod == TASTA_MIJLOC)  pauza();                     // pauza / porneste
+      if (cod == TASTA_DREAPTA) canta(melodiaCurenta + 1);   // urmatoarea
+      if (cod == TASTA_STANGA)  canta(melodiaCurenta - 1);   // dinainte
+      if (cod == TASTA_SUS)     schimbaVolum(volum - 10);    // mai tare
+      if (cod == TASTA_JOS)     schimbaVolum(volum + 10);    // mai incet
     }
-    IrReceiver.resume();                    // asteptam urmatoarea tasta
   }
 
   // ---- 2. A trimis browserul o comanda? ----
@@ -175,8 +228,7 @@ void loop() {
       canta(numar);
     }
     if (comanda.startsWith("VOLUM:")) {
-      int volum = comanda.substring(6).toInt();   // ex: "VOLUM:20" -> 20 (0 = cel mai tare)
-      player.setVolume(volum, volum);
+      schimbaVolum(comanda.substring(6).toInt());  // ex: "VOLUM:20" -> 20 (0 = cel mai tare)
     }
   }
 
