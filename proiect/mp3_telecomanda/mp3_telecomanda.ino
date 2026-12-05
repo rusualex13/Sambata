@@ -38,11 +38,11 @@
 // Apasa o tasta si uita-te in browser (sau in Serial Monitor) la "COD:".
 // Apoi scrie aici codul pe care l-ai vazut.
 // Telecomanda: Epson Projector (sagetile + butonul din mijloc)
-#define TASTA_MIJLOC   0x85   // butonul rotund din mijloc = pauza / porneste
-#define TASTA_DREAPTA  0xB1   // sageata dreapta = melodia urmatoare
-#define TASTA_STANGA   0xB3   // sageata stanga  = melodia de dinainte
-#define TASTA_SUS      0xB0   // sageata sus     = volum mai tare
-#define TASTA_JOS      0xB2   // sageata jos     = volum mai incet
+#define TASTA_MIJLOC   0x4   // butonul rotund din mijloc = pauza / porneste
+#define TASTA_DREAPTA  0x5   // sageata dreapta = melodia urmatoare
+#define TASTA_STANGA   0x6   // sageata stanga  = melodia de dinainte
+#define TASTA_SUS      0x7   // sageata sus     = volum mai tare
+#define TASTA_JOS      0x8   // sageata jos     = volum mai incet
 
 // Playerul MP3
 Adafruit_VS1053_FilePlayer player(PIN_RESET, PIN_CS, PIN_DCS, PIN_DREQ, PIN_CARD);
@@ -194,7 +194,7 @@ void setup() {
 void loop() {
 
   // ---- 1. A apasat cineva o tasta pe telecomanda? ----
-  if (decodeTinyIRReceiver()) {
+  if (TinyIRReceiverDecode()) {
     int cod = TinyIRReceiverData.Command;
 
     // O singura apasare trimite semnalul de mai multe ori, foarte repede.

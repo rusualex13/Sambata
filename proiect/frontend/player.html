@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="ro">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Arduino FM</title>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body class="deconectat">
+<div class="pagina">
+
+  <header>
+    <div class="logo titlu-font">
+      <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#FF5A36" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="3"/></svg>
+      ARDUINO&nbsp;FM
+    </div>
+    <div class="dreapta-sus">
+      <span class="stare"><span id="punct"></span><span id="text-stare">Neconectat</span></span>
+      <button class="buton-mare" id="conecteaza" onclick="conecteaza()">Conectează Arduino</button>
+    </div>
+  </header>
+
+  <main>
+    <section class="cutie player">
+      <div class="coperta-zona">
+        <div id="disc"><div id="eticheta"><div></div></div></div>
+        <div id="coperta">
+          <span class="mic titlu-font">COPERTĂ</span>
+          <span class="mare titlu-font" id="coperta-text">Arduino FM</span>
+          <img id="coperta-poza" alt="">
+        </div>
+      </div>
+
+      <div class="info">
+        <div>
+          <div id="stare-melodie">NECONECTAT</div>
+          <h1 class="titlu-font" id="titlu">Apasă pe „Conectează Arduino”</h1>
+          <div id="artist">Melodiile vin de pe cardul SD</div>
+        </div>
+
+        <div>
+          <div class="bara"><div id="umplere"></div></div>
+          <div class="timp"><span id="trecut">0:00</span><span id="total">--:--</span></div>
+        </div>
+
+        <div class="butoane">
+          <button class="rotund" onclick="trimite('INAPOI')" aria-label="Melodia de dinainte">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M6 5h2v14H6zM20 5v14L9 12z"/></svg>
+          </button>
+          <button id="play" onclick="trimite('PAUZA')" aria-label="Pauză sau pornește">
+            <svg id="icon-play" width="30" height="30" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg>
+          </button>
+          <button class="rotund" onclick="trimite('INAINTE')" aria-label="Melodia următoare">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M16 5h2v14h-2zM4 5v14l11-7z"/></svg>
+          </button>
+        </div>
+
+        <div class="volum">
+          <button class="patrat" onclick="schimbaVolum(+1)" aria-label="Volum mai încet">−</button>
+          <div id="trepte"></div>
+          <button class="patrat" onclick="schimbaVolum(-1)" aria-label="Volum mai tare">+</button>
+        </div>
+      </div>
+    </section>
+
+    <aside class="cutie lista">
+      <div class="lista-sus">
+        <h2 class="titlu-font">Melodiile mele</h2>
+        <span id="cate">card SD</span>
+      </div>
+      <div id="albume"></div>
+      <div id="lista"><div class="gol">Lista apare după ce te conectezi la Arduino.</div></div>
+    </aside>
+  </main>
+
+  <footer class="cutie">
+    <span class="alb">Telecomanda Epson</span>
+    <span>● mijloc = pauză</span><span>→ dreapta = următoarea</span><span>← stânga = dinainte</span>
+    <span>↑ sus = mai tare</span><span>↓ jos = mai încet</span>
+    <span id="ultima-tasta">Ultima tastă: <b id="tasta">—</b></span>
+  </footer>
+</div>
+
+<script src="script.js"></script>
+</body>
+</html>
